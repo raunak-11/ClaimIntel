@@ -10,7 +10,7 @@ metadata:
 # ClaimIntel — Pending Updates & Fix List (Index)
 
 > Status as of 2026-07-17. This is a lightweight index — full narrative, code traces, and
-> verification evidence for every item lives in **[docs/changelog.md](docs/changelog.md)**
+> verification evidence for every item lives in **[docs/changelog.md](changelog.md)**
 > (search by item number, e.g. `### 34.`). Ordered by priority; dashcam/telematics items are
 > deliberately parked at the bottom. Session-by-session update log also moved to
 > `docs/changelog.md` (top section) to keep this index short.
@@ -21,7 +21,7 @@ metadata:
 > settlement, and every total loss under-paid by 5% of IDV. Three further bugs surfaced during the
 > work that were on neither list (a 500 on every gate-rejected report download, an NCB figure wrong
 > by half at high slabs, and policy PDFs naming the wrong customer on both demo policies).
-> Test suite 127 → 279. Full detail: **[docs/audit.md](docs/audit.md)**.
+> Test suite 127 → 279. Full detail: **[docs/audit.md](audit.md)**.
 >
 > Still open by choice: `A2` (upload/delete endpoints unguarded — guarding them would break
 > ordinary customer claim-filing, so it needs a scoped session design), plus repo hygiene and the
@@ -29,7 +29,7 @@ metadata:
 
 **Legend:** ✅ Fixed · ◐ Partial/documented gate · 🟡 Open · ⏸ Deferred
 
-## [P0-A — Real-world & regulatory risks](docs/changelog.md) (highest priority)
+## [P0-A — Real-world & regulatory risks](changelog.md) (highest priority)
 
 | # | Item | Status |
 |---|---|---|
@@ -80,8 +80,16 @@ metadata:
 | 59 | `build_vectorstore.py` + `generate_policy_pdfs.py` written — both were referenced by code/docs and absent. Policy PDFs had drifted from policies.csv on the two demo policies (item #3) | ✅ Fixed 2026-08-19 |
 | 60 | Fixtures repriced to real market values, brands made fictional + specimen-marked, labour as hours × rate | ✅ Fixed 2026-08-19 |
 | 61 | **Groq retired `llama-3.3-70b-versatile` — A2 + A5 died mid-run and the claim stored `fraud_risk_score: 0` for an agent that never ran** (0 reads as "assessed, clean" to the donut, the portfolio mean and the fraud queue). Now: model IDs env-overridable, 404 treated as permanent + fallback chain (never on a 429), `preflight()` at `/api/health/models` + `data_sanity` §7, gpt-oss rates added, and the UI no longer paints an errored agent green "Done" on reload | ✅ Fixed 2026-08-19 |
+| 69 | **OEM price catalogue** — `data/config/oem_price_catalog.json`, vehicle → part → price/low/high/`fetched_on`, every figure from the Serper/Tavily API (seeded by `build_oem_catalog.py`, written back at investigation time). First pricing tier; 90-day TTL, then re-fetch; a failed refresh uses the old price flagged stale. Also: door/roof search config keyed by names `_canon` never produced, 17 naming-drift aliases, condenser no longer priced as a radiator | ✅ Added 2026-09-11 |
+| 68 | **A garage quote in the investigate band could be auto-approved** — the cap limited the payout, nothing limited the decision. Case 4 escalated only because the model chose to; its "load-bearing" story-mismatch guard never fired. `_inflation_guard` now blocks it | ✅ Fixed 2026-09-11 |
+| 67 | **Agent 1 copied the policy registration into `plate_text_in_image`** — `TN07CD5678` from a 257×196 photo whose plate reads `MH…`, so FC-13/FC-15 passed on a plate nobody read. Registration removed from the prompt; cache key re-revved | ✅ Fixed 2026-09-11 |
+| 66 | **Geocoding failed on 3 of 4 demo locations** ("NH-32, near Ulundurpet…") — Case 1 escalated on "location unverified"; Case 3 lost FC-22 + FC-27 (base 68 not 95) and escalated instead of rejecting. Fallback to the town, precision reported, GPS tolerance widened for approximate matches | ✅ Fixed 2026-09-11 |
+| 65 | **Repo restructured to backend/data/frontend + config at root.** Showcase fixtures moved `test/` → `data/demo/` (one runtime dir, already Docker-mounted — dropped the separate `./test` mount); `scripts/` + `tests/` → `dev/`; diagrams → `docs/`; the unused 39 MB GaniParser reference copy moved out of the repo. Docs consolidated 16,400 → 3,090 lines, keeping every item number cited from code resolvable | ✅ Done 2026-09-09 |
+| 64 | **A bare `except: pass` hid invalid AWS credentials behind a JSON parse error.** Bedrock vision failed silently, every vision call fell back to a Groq model that cannot serve one claim photo, and the UI blamed `ask_json`. Now: the Bedrock error is logged and named (credentials / entitlement / region), both legs are reported when both fail, truncated responses raise a token-ceiling error instead of feeding half a sentence to the JSON parser, unclosed `<think>` is stripped, and **`preflight()` now checks Bedrock** — surfaced in `/api/health/models` and as a `data_sanity` §7 FAIL | ✅ Fixed 2026-09-09 |
+| 63 | Demo quick-fill on the New Claim page — one button per showcase case fills its fields and attaches its documents (fills only, never submits). Manifest is **generated** by `generate_test_cases.py` so dates/amounts cannot drift; gated on `DEMO_MODE` (default on) | ✅ Added 2026-09-09 |
+| 62 | **Two showcase cases documented outcomes the scoring arithmetic does not produce.** Case 2's fair variant was described as "Escalate regardless of estimate" but scores 16 (Low → Approve); Case 4 shipped a ₹10.8L total-loss Approve with no damage photo at all. Cases given one clean outcome each — Approve/Escalate/Reject/Escalate/Reject(gate) — with Case 4 rebuilt around a real repairable-damage photo as write-off inflation and Case 3 promoted to a deterministic Reject via two fraud-archive entries | ✅ Fixed 2026-09-09 |
 
-## [P0 — Real-world correctness](docs/changelog.md) (settlement math & policy handling)
+## [P0 — Real-world correctness](changelog.md) (settlement math & policy handling)
 
 | # | Item | Status |
 |---|---|---|
@@ -90,7 +98,7 @@ metadata:
 | 3 | Policy PDFs disagree with policies.csv | ✅ Fixed 2026-08-19 (`scripts/generate_policy_pdfs.py`) |
 | 4 | Stale results in stored demo claims | ✅ Resolved 2026-07-10 |
 
-## [P1 — Fraud engine false positives](docs/changelog.md)
+## [P1 — Fraud engine false positives](changelog.md)
 
 | # | Item | Status |
 |---|---|---|
@@ -99,7 +107,7 @@ metadata:
 | 7 | LLM scheme-matching contradicted deterministic facts | ✅ Fixed 2026-07-10 |
 | 8 | KB reference codes attached to wrong findings | ✅ Fixed 2026-07-10 |
 
-## [P2 — Demo fixtures & documentation drift](docs/changelog.md)
+## [P2 — Demo fixtures & documentation drift](changelog.md)
 
 | # | Item | Status |
 |---|---|---|
@@ -111,7 +119,7 @@ metadata:
 | 11 | Case READMEs listed stale expected outcomes | 🟡 Open |
 | 12 | CLAUDE.md file map stale | ✅ Fixed 2026-07-10 |
 
-## [P3 — Engineering & ops](docs/changelog.md)
+## [P3 — Engineering & ops](changelog.md)
 
 | # | Item | Status |
 |---|---|---|
@@ -120,7 +128,7 @@ metadata:
 | 15 | Auth is a spoofable header | 🟡 Open (known/accepted for ideathon scope) |
 | 16 | Repo hygiene | ◐ Partial 2026-07-10 |
 
-## [P4 — Dashcam & telematics](docs/changelog.md) (lowest priority, parked)
+## [P4 — Dashcam & telematics](changelog.md) (lowest priority, parked)
 
 3 open items — no `.mp4` demo asset, unclear fate of the sample-telematics download route,
 telematics timestamp not cross-checked against incident date. See `docs/changelog.md` for detail.
