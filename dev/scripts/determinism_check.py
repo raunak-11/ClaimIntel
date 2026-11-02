@@ -29,8 +29,8 @@ naming drift. Prices come from a 30-day cache, so a warm cache keeps the pricing
 side stable and isolates the model's own variance.
 
 USAGE
-    python scripts/determinism_check.py --claim CLM-2026-08-000001 --runs 3
-    python scripts/determinism_check.py --runs 5          # newest claim
+    python dev/scripts/determinism_check.py --claim CLM-2026-08-000001 --runs 3
+    python dev/scripts/determinism_check.py --runs 5          # newest claim
 """
 
 from __future__ import annotations
@@ -40,7 +40,9 @@ import os
 import statistics
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# dev/scripts/<file>.py -> repo root is three levels up (was two, before
+# scripts/ moved under dev/).
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
 import storage                                              # noqa: E402

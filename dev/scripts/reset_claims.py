@@ -8,8 +8,8 @@ Wipes:
 Leaves untouched: data/policies.csv, data/kb/ (knowledge base), data/vectorstore/.
 
 Usage:
-    python scripts/reset_claims.py          # asks for confirmation
-    python scripts/reset_claims.py --yes    # skips confirmation
+    python dev/scripts/reset_claims.py          # asks for confirmation
+    python dev/scripts/reset_claims.py --yes    # skips confirmation
 
 After running, restart the backend container so it doesn't serve stale
 in-memory state from before the reset:
@@ -23,7 +23,10 @@ import shutil
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(SCRIPT_DIR, "..", "data")
+# dev/scripts/<file>.py -> repo root is two directories up. This was one ("..")
+# before scripts/ moved under dev/, which pointed the reset at a non-existent
+# dev/data/ and crashed on the first write.
+DATA_DIR = os.path.join(SCRIPT_DIR, "..", "..", "data")
 
 CLAIMS_CSV = os.path.join(DATA_DIR, "claims.csv")
 TOKEN_USAGE_CSV = os.path.join(DATA_DIR, "token_usage.csv")

@@ -69,6 +69,13 @@ def test_no_credentials_returns_empty_rather_than_raising(monkeypatch):
 
 
 def test_textract_failure_trips_the_breaker_and_degrades(monkeypatch):
+    # `textract_available` must be forced True, as in test_run_ocr_uses_textract
+    # above. It reads GANI_AWS_* from the environment, so without this the test
+    # passes only on a machine that happens to have credentials in .env: run_ocr
+    # short-circuits before reaching `boom`, nothing raises, and the breaker
+    # never trips. It failed exactly that way on a clean checkout.
+    monkeypatch.setattr(ocr, "textract_available", lambda: True)
+
     def boom(*a, **k):
         raise RuntimeError("SubscriptionRequiredException")
     monkeypatch.setattr(ocr, "_run_textract", boom)

@@ -7,7 +7,7 @@ _exif_authenticity_check) and flags FC-28 ("possible synthetic/manipulated
 evidence") even on a genuine photo — this restores just enough metadata to
 match what a real phone photo would have, without altering the image itself.
 
-Usage: python scripts/add_demo_exif.py <image_path> [datetime "YYYY-MM-DD HH:MM"]
+Usage: python dev/scripts/add_demo_exif.py <image_path> [datetime "YYYY-MM-DD HH:MM"]
 """
 
 import sys
@@ -31,7 +31,7 @@ def add_exif(path: Path, dt: datetime, make: str = "samsung", model: str = "SM-A
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python scripts/add_demo_exif.py <image_path> [\"YYYY-MM-DD HH:MM\"]")
+        print("Usage: python dev/scripts/add_demo_exif.py <image_path> [\"YYYY-MM-DD HH:MM\"]")
         sys.exit(1)
 
     path = Path(sys.argv[1])

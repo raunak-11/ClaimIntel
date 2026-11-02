@@ -96,6 +96,118 @@ def test_call_does_not_fall_back_on_a_rate_limit(monkeypatch):
     assert "smaller" not in seen
 
 
+# ── Converse response shape ───────────────────────────────────────────────────
+
+def _converse(*blocks):
+    return {"output": {"message": {"content": list(blocks)}}}
+
+
+_REASONING = {"reasoningContent": {"reasoningText": {"text": "The user wants {x}..."}}}
+
+
+def test_converse_text_skips_the_reasoning_block():
+    """Both Bedrock models here are REASONING models: Converse puts their
+    chain-of-thought in a separate block BEFORE the answer, so content[0] is
+    not the text. Indexing [0]["text"] raised KeyError on every successful
+    call — verified live against openai.gpt-oss-120b-1:0.
+
+    Groq does not hit this: its OpenAI-compatible endpoint inlines the
+    reasoning as <think> tags, which _clean_raw strips.
+    """
+    assert llm_client.converse_text(
+        _converse(_REASONING, {"text": '{"ok": true}'})) == '{"ok": true}'
+
+
+def test_converse_text_still_reads_a_plain_response():
+    """A non-reasoning model returns the text first; that must keep working."""
+    assert llm_client.converse_text(_converse({"text": "hello"})) == "hello"
+
+
+def test_converse_text_does_not_concatenate_reasoning_into_the_answer():
+    """The reasoning narration routinely contains braces. Feeding it to
+    ask_json's brace extraction would hand it the model's scratchpad."""
+    out = llm_client.converse_text(
+        _converse({"reasoningContent": {"reasoningText": {"text": 'maybe {"guess": 1}'}}},
+                  {"text": '{"real": 2}'}))
+    assert out == '{"real": 2}'
+    assert "guess" not in out
+
+
+def test_converse_text_reports_a_response_with_no_answer():
+    with pytest.raises(ValueError, match="no text block"):
+        llm_client.converse_text(_converse(_REASONING))
+
+
+# ── Bedrock text is primary; Groq is the cross-provider fallback ──────────────
+# The model is the same open weights on both, so this fallback does NOT degrade
+# quality the way the Groq-to-Groq chain above does. What it degrades is data
+# RESIDENCY — Groq is US-hosted — which is why it is allowed only when waiting
+# cannot possibly help.
+
+class _BotoErr(Exception):
+    """Minimal stand-in for a botocore ClientError."""
+
+    def __init__(self, code):
+        super().__init__(f"{code}: boom")
+        self.response = {"Error": {"Code": code}}
+
+
+@pytest.fixture
+def _bedrock_primary(monkeypatch):
+    monkeypatch.setattr(llm_client, "_bedrock_text_available", lambda: True)
+
+
+def test_bedrock_text_falls_back_to_groq_when_the_model_is_gone(
+        _bedrock_primary, monkeypatch):
+    """A wrong/delisted/unentitled model ID never recovers by waiting, so the
+    pipeline stays up on Groq rather than failing every text agent."""
+    monkeypatch.setattr(llm_client, "_bedrock_text",
+                        lambda *a, **k: (_ for _ in ()).throw(_BotoErr("ValidationException")))
+    monkeypatch.setattr(llm_client, "_call", lambda *a, **k: "groq answered")
+    assert llm_client.ask_text("x") == "groq answered"
+
+
+@pytest.mark.parametrize("code", ["ThrottlingException", "ServiceUnavailableException",
+                                  "ModelTimeoutException"])
+def test_bedrock_text_does_not_fall_back_on_a_transient_error(
+        _bedrock_primary, monkeypatch, code):
+    """Silently retrying a throttle on Groq would send claim text to the US on
+    exactly the calls that carry it, and would do it invisibly."""
+    groq_calls = []
+    monkeypatch.setattr(llm_client, "_bedrock_text",
+                        lambda *a, **k: (_ for _ in ()).throw(_BotoErr(code)))
+    monkeypatch.setattr(llm_client, "_call",
+                        lambda *a, **k: groq_calls.append(1) or "groq answered")
+    with pytest.raises(RuntimeError, match="residency"):
+        llm_client.ask_text("x")
+    assert groq_calls == [], "a transient Bedrock error must not reach Groq"
+
+
+def test_bedrock_text_truncation_is_not_retried_on_groq(_bedrock_primary, monkeypatch):
+    """Same weights, same ceiling, temperature 0 — Groq would truncate in the
+    same place, so falling back only pays twice for one failure."""
+    groq_calls = []
+    monkeypatch.setattr(llm_client, "_bedrock_text",
+                        lambda *a, **k: (_ for _ in ()).throw(llm_client._TruncatedResponse("cut")))
+    monkeypatch.setattr(llm_client, "_call",
+                        lambda *a, **k: groq_calls.append(1) or "groq answered")
+    with pytest.raises(llm_client._TruncatedResponse):
+        llm_client.ask_text("x")
+    assert groq_calls == []
+
+
+def test_both_providers_failing_names_both(_bedrock_primary, monkeypatch):
+    """Naming only the Groq error sends the reader after the wrong provider."""
+    monkeypatch.setattr(llm_client, "_bedrock_text",
+                        lambda *a, **k: (_ for _ in ()).throw(_BotoErr("AccessDeniedException")))
+    monkeypatch.setattr(llm_client, "_call",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("groq is down")))
+    with pytest.raises(RuntimeError) as exc:
+        llm_client.ask_text("x")
+    assert "AccessDeniedException" in str(exc.value)
+    assert "groq is down" in str(exc.value)
+
+
 def test_exhausted_chain_names_every_model_and_the_fix(monkeypatch):
     """The operator must learn what to change, not just that something broke."""
     monkeypatch.setattr(llm_client._client.chat.completions, "create",
@@ -126,8 +238,18 @@ def test_retired_models_are_not_referenced_anywhere():
     assert not (configured & dead), f"decommissioned model still configured: {configured & dead}"
 
 
+def _no_bedrock(monkeypatch, text_ok=False, vision_ok=False):
+    """Stub both Bedrock legs. Without this, preflight() makes two live
+    converse calls — the tests below are about the GROQ leg's reporting."""
+    monkeypatch.setattr(llm_client, "bedrock_text_preflight",
+                        lambda: {"configured": True, "ok": text_ok, "error": None})
+    monkeypatch.setattr(llm_client, "bedrock_vision_preflight",
+                        lambda: {"configured": True, "ok": vision_ok, "error": None})
+
+
 def test_preflight_reports_unreachable_separately_from_missing(monkeypatch):
     """Offline must not be reported as 'your models are gone'."""
+    _no_bedrock(monkeypatch)
     monkeypatch.setattr(llm_client, "available_models",
                         lambda: (_ for _ in ()).throw(OSError("no network")))
     pf = llm_client.preflight()
@@ -137,15 +259,36 @@ def test_preflight_reports_unreachable_separately_from_missing(monkeypatch):
     assert "no network" in pf["error"]
 
 
-def test_preflight_ok_requires_a_usable_text_model(monkeypatch):
+def test_preflight_checks_bedrock_even_when_groq_is_unreachable(monkeypatch):
+    """Groq is the FALLBACK for text now. A dead Groq key must not short-circuit
+    the check for the provider actually serving A2 and A5 — that would report a
+    healthy system as broken."""
+    _no_bedrock(monkeypatch, text_ok=True)
+    monkeypatch.setattr(llm_client, "available_models",
+                        lambda: (_ for _ in ()).throw(OSError("no network")))
+    pf = llm_client.preflight()
+    assert pf["reachable"] is False          # Groq genuinely unreachable
+    assert pf["bedrock_text"]["ok"] is True  # but it was still checked
+    assert pf["ok"] is True                  # and text calls will still work
+
+
+def test_preflight_ok_requires_some_usable_text_provider(monkeypatch):
+    """"ok" means SOME provider can carry a text call — not specifically Groq."""
+    _no_bedrock(monkeypatch)
     monkeypatch.setattr(llm_client, "available_models", lambda: ["something-else"])
     pf = llm_client.preflight()
     assert pf["reachable"] is True
     assert pf["ok"] is False
     assert llm_client.TEXT_MODEL in pf["missing"]
 
+    # Groq alone is enough...
     monkeypatch.setattr(llm_client, "available_models",
                         lambda: [llm_client.TEXT_MODEL])
+    assert llm_client.preflight()["ok"] is True
+
+    # ...and so is Bedrock alone.
+    _no_bedrock(monkeypatch, text_ok=True)
+    monkeypatch.setattr(llm_client, "available_models", lambda: ["something-else"])
     assert llm_client.preflight()["ok"] is True
 
 

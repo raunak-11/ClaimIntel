@@ -18,7 +18,7 @@ Three problems collapse into one missing script.
    contradicts what settlement_calc actually applies — the document would be
    silent about a Zero-Depreciation cover that is waiving real money.
 
-3. `scripts/generate_policy_pdfs.py` was referenced by the README and by
+3. `dev/scripts/generate_policy_pdfs.py` was referenced by the README and by
    `data/kb/policies/`'s provenance while not existing, so a fresh clone could
    not rebuild them at all.
 
@@ -27,10 +27,10 @@ liability-only policy must not print own-damage sections, or the retrieved text
 would tell Agent 4 the opposite of what the eligibility gate enforces.
 
 USAGE
-    python scripts/generate_policy_pdfs.py            # all policies
-    python scripts/generate_policy_pdfs.py POL-112233 # one
+    python dev/scripts/generate_policy_pdfs.py            # all policies
+    python dev/scripts/generate_policy_pdfs.py POL-112233 # one
 Rebuild the vectorstore afterwards so RAG serves the new text:
-    python scripts/build_vectorstore.py
+    python dev/scripts/build_vectorstore.py
 """
 
 from __future__ import annotations
@@ -42,7 +42,9 @@ from datetime import datetime
 
 from fpdf import FPDF
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# dev/scripts/<file>.py -> repo root is three levels up (was two, before
+# scripts/ moved under dev/).
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
 POLICIES_CSV = os.path.join(ROOT, "data", "policies.csv")
@@ -375,7 +377,7 @@ def main() -> int:
 
     print(f"\n{written} policy PDF(s) written to data/kb/policies/")
     print("Rebuild the vectorstore so RAG serves the new text: "
-          "python scripts/build_vectorstore.py")
+          "python dev/scripts/build_vectorstore.py")
     return 0
 
 

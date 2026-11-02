@@ -15,7 +15,8 @@ from services import token_tracker as tt
 def test_the_models_actually_in_use_are_all_priced():
     # If one of these is missing it silently falls through to _DEFAULT_RATE,
     # which is how Bedrock ended up billed at Groq's text rate.
-    for model in ("llama-3.3-70b-versatile",      # Groq text agents
+    for model in ("llama-3.3-70b-versatile",      # Groq text (historical rows)
+                  "openai.gpt-oss-120b-1:0",      # Bedrock text (primary)
                   "qwen.qwen3-vl-235b-a22b",      # Bedrock vision (primary)
                   "qwen/qwen3.6-27b"):            # Groq vision (fallback)
         assert model in tt.MODEL_RATES, f"{model} is unpriced"
@@ -40,9 +41,11 @@ def test_bedrock_vision_output_costs_more_than_groq_text():
 # ── Cost maths ─────────────────────────────────────────────────────────────────
 
 def test_token_cost_uses_the_right_side_of_the_rate():
-    # 1M in + 1M out at $0.53 / $2.66.
+    # 1M in + 1M out at $0.62 / $3.13 — the ap-south-1 rate, the region every
+    # Bedrock call here actually bills in. Was 0.53/2.66, the us-east-1
+    # figure, which under-reported Bedrock spend by ~17%.
     assert tt._calc_cost_usd("qwen.qwen3-vl-235b-a22b", 1_000_000, 1_000_000) == \
-        pytest.approx(0.53 + 2.66)
+        pytest.approx(0.62 + 3.13)
 
 
 def test_page_billed_services_price_per_page_not_per_token():
@@ -68,7 +71,7 @@ def test_cost_is_recomputed_from_the_current_card_not_the_stored_value():
     # 52 already-logged Bedrock rows stay wrong forever.
     row = {"model": "qwen.qwen3-vl-235b-a22b", "prompt_tokens": "1000000",
            "completion_tokens": "0", "cost_usd": "999.0"}
-    assert tt._row_cost(row) == pytest.approx(0.53)
+    assert tt._row_cost(row) == pytest.approx(0.62)
 
 
 # ── Free-tier split ────────────────────────────────────────────────────────────
@@ -104,7 +107,7 @@ def test_summary_shape(monkeypatch):
     s = tt.get_usage_summary()
     assert set(s["by_provider"]) == {"groq", "bedrock", "textract"}
     assert s["by_provider"]["groq"]["cost_usd"] == pytest.approx(0.59)
-    assert s["by_provider"]["bedrock"]["cost_usd"] == pytest.approx(0.53)
+    assert s["by_provider"]["bedrock"]["cost_usd"] == pytest.approx(0.62)
     assert s["by_provider"]["textract"]["pages"] == 4
     # Page rows carry no tokens, so they must not inflate the token totals.
     assert s["total_tokens"] == 2_000_000

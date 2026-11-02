@@ -4,7 +4,7 @@ WHY THIS EXISTS
 `data/vectorstore/` is gitignored, so every fresh clone starts with no RAG at
 all. Agents degrade quietly rather than failing — `rag_client` swallows every
 exception and returns `[]` — so the only symptom was Agent 4 printing
-"Policy document not indexed - run scripts/build_vectorstore.py", a message
+"Policy document not indexed - run dev/scripts/build_vectorstore.py", a message
 pointing at a file that did not exist. That is a dead end by the project's own
 standard, and it is why this script now does.
 
@@ -32,8 +32,8 @@ rag_client uses at query time. Index and query vectors must come from the same
 model or similarity is meaningless. Fully local — no API key, no rate limit.
 
 USAGE
-    python scripts/build_vectorstore.py            # rebuild all three
-    python scripts/build_vectorstore.py --verify   # check an existing store
+    python dev/scripts/build_vectorstore.py            # rebuild all three
+    python dev/scripts/build_vectorstore.py --verify   # check an existing store
 """
 
 from __future__ import annotations
@@ -43,7 +43,9 @@ import os
 import shutil
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# dev/scripts/<file>.py -> repo root is three levels up (was two, before
+# scripts/ moved under dev/).
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
 KB_DIR = os.path.join(ROOT, "data", "kb")
@@ -133,7 +135,7 @@ def _policy_documents() -> tuple[list[str], list[dict], list[str]]:
 
     docs, metas, ids = [], [], []
     if not os.path.isdir(POLICIES_PDF_DIR):
-        print(f"  ! {POLICIES_PDF_DIR} not found — run scripts/generate_policy_pdfs.py")
+        print(f"  ! {POLICIES_PDF_DIR} not found — run dev/scripts/generate_policy_pdfs.py")
         return docs, metas, ids
 
     for fname in sorted(os.listdir(POLICIES_PDF_DIR)):
