@@ -71,3 +71,6 @@ pnpm-debug.log*
 
 # Assessment replay cache (content-addressed). Machine-local, regenerates on demand.
 data/assessment_cache/
+
+# Business decks, brochures, pricing and diagrams: kept locally, not published
+business/
