@@ -1,6 +1,6 @@
 """Build the ClaimIntel process-flow slides in the deck's house grammar.
 
-Reads `docs/Presentation_process flow.pptx`, appends two new slides (a six-stage and a
+Reads `business/Presentation_process flow.pptx`, appends two new slides (a six-stage and a
 five-stage version of the ClaimIntel backend flow), moves them to positions 3 and 4 so they
 sit next to the existing ClaimIntel slide, and writes `..._v2.pptx`. The source file is
 never written to.
@@ -25,8 +25,8 @@ from pptx.oxml.ns import qn
 from pptx.util import Pt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SRC = os.path.join(ROOT, "docs", "Presentation_process flow.pptx")
-DST = os.path.join(ROOT, "docs", "Presentation_process flow_v2.pptx")
+SRC = os.path.join(ROOT, "business", "Presentation_process flow.pptx")
+DST = os.path.join(ROOT, "business", "Presentation_process flow_v2.pptx")
 
 # ── palette, lifted verbatim from the existing ClaimIntel slide ───────────────
 BLUE = RGBColor(0x1A, 0x00, 0xD9)   # agents, bars, title
